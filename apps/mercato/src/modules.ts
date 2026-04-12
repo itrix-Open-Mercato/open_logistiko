@@ -49,6 +49,8 @@ export const enabledModules: ModuleEntry[] = [
   { id: 'webhooks', from: '@open-mercato/webhooks' },
   { id: 'customer_accounts', from: '@open-mercato/core' },
   { id: 'portal', from: '@open-mercato/core' },
+  { id: 'document_parser', from: '@open-mercato/core' },
+  { id: 'customs_documents', from: '@open-mercato/core' },
   { id: 'example', from: '@app' },
 ]
 
