@@ -14,6 +14,14 @@
 
 ---
 
+## Opis
+
+Open Logistiko to end-to-end system wspomagający agentów celnych w klasyfikacji towarów. Użytkownik wgrywa zestaw dokumentów celnych (Bill of Lading, faktura handlowa, packing list) — system automatycznie grupuje je w sprawy, wykonuje OCR, wyciąga kluczowe dane, sprawdza spójność między dokumentami i proponuje kody HS z taryfikatora TARIC. Agent celny przegląda kandydatów z wyjaśnieniami, wybiera właściwy kod i zatwierdza sprawę. AI sugeruje, człowiek decyduje — pełna kontrola po stronie oficera celnego.
+
+System jest zbudowany jako moduł platformy Open Mercato, korzystając w pełni z jej infrastruktury: Command Bus, real-time SSE, notyfikacje, fulltext search, RBAC, MCP tools i i18n.
+
+---
+
 ## Problem
 
 Agencje celne codziennie ręcznie przeglądają dziesiątki stron dokumentów PDF (listy przewozowe, faktury, packing listy), przepisują dane między systemami i szukają właściwych kodów HS w bazie TARIC. Klasyfikacja jednej pozycji zajmuje 5–30 minut, pomyłka w kodzie HS oznacza kary finansowe lub zatrzymanie przesyłki na granicy. Dokumenty przychodzą w chaotycznych zestawach — różne nazwy plików, formaty, języki (EN, PL, ZH), brak spójnego zestawu.
