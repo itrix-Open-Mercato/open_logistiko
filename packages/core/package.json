@@ -219,6 +219,7 @@
     }
   },
   "dependencies": {
+    "@mistralai/mistralai": "^2.2.0",
     "@types/html-to-text": "^9.0.4",
     "@types/semver": "^7.5.8",
     "@xyflow/react": "^12.6.0",
