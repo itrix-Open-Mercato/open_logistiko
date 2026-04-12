@@ -1,0 +1,212 @@
+{
+  "workflowId": "customs_case_review_v1",
+  "workflowName": "Customs Case Review Workflow",
+  "description": "Human-in-the-loop review workflow for customs classification cases. Triggered automatically when OCR processing detects consistency issues or low-confidence documents requiring officer verification.",
+  "version": 1,
+  "enabled": true,
+  "metadata": {
+    "category": "Customs",
+    "tags": ["customs", "review", "human-in-loop", "classification"],
+    "icon": "shield-check",
+    "entityType": "CustomsCase"
+  },
+  "definition": {
+    "steps": [
+      {
+        "stepId": "start",
+        "stepName": "Start",
+        "stepType": "START",
+        "description": "Customs case review triggered by consistency check failure or low OCR confidence"
+      },
+      {
+        "stepId": "officer_review",
+        "stepName": "Officer Review",
+        "stepType": "USER_TASK",
+        "description": "Customs officer reviews HS candidates, verifies extracted data, and selects final classification codes",
+        "userTaskConfig": {
+          "formSchema": {
+            "type": "object",
+            "required": ["decision"],
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": ["approve", "reject"],
+                "title": "Decision",
+                "description": "Approve classification or reject case for reprocessing"
+              },
+              "notes": {
+                "type": "string",
+                "title": "Officer Notes",
+                "description": "Classification rationale or rejection reason"
+              }
+            }
+          },
+          "slaDuration": "PT48H",
+          "assignedToRoles": ["customs_documents.manage"],
+          "taskTitle": "Review customs case {{context.reference}}",
+          "taskDescription": "Case requires manual review: {{context.blockingFindingCount}} blocking finding(s) detected. Open the case to verify extracted data and select HS classification codes.",
+          "taskLink": "/backend/customs-documents/{{context.id}}"
+        }
+      },
+      {
+        "stepId": "approve_case",
+        "stepName": "Approve Case",
+        "stepType": "AUTOMATED",
+        "description": "Finalize case approval via API"
+      },
+      {
+        "stepId": "reject_case",
+        "stepName": "Reject for Reprocessing",
+        "stepType": "AUTOMATED",
+        "description": "Mark case for reprocessing"
+      },
+      {
+        "stepId": "end",
+        "stepName": "Complete",
+        "stepType": "END",
+        "description": "Workflow complete"
+      }
+    ],
+    "triggers": [
+      {
+        "triggerId": "consistency_check_failed",
+        "name": "Consistency Check Failed",
+        "description": "Starts review workflow when a customs case has blocking consistency findings",
+        "eventPattern": "customs_documents.case.consistency_checked",
+        "filterConditions": [
+          {
+            "field": "status",
+            "operator": "eq",
+            "value": "review_required"
+          }
+        ],
+        "contextMapping": {
+          "id": "{{event.id}}",
+          "reference": "{{event.reference}}",
+          "status": "{{event.status}}",
+          "blockingFindingCount": "{{event.blockingFindingCount}}",
+          "tenantId": "{{event.tenantId}}",
+          "organizationId": "{{event.organizationId}}"
+        },
+        "enabled": true,
+        "priority": 10
+      }
+    ],
+    "transitions": [
+      {
+        "transitionId": "start_to_officer_review",
+        "transitionName": "Assign to Officer",
+        "fromStepId": "start",
+        "toStepId": "officer_review",
+        "trigger": "auto",
+        "priority": 100,
+        "continueOnActivityFailure": true,
+        "activities": [
+          {
+            "activityId": "emit_review_started",
+            "activityName": "Emit Review Started Event",
+            "activityType": "EMIT_EVENT",
+            "async": true,
+            "config": {
+              "eventName": "customs_documents.case.review_started",
+              "payload": {
+                "id": "{{context.id}}",
+                "reference": "{{context.reference}}",
+                "workflowInstanceId": "{{workflow.instanceId}}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "transitionId": "officer_review_to_approve",
+        "transitionName": "Approve Classification",
+        "fromStepId": "officer_review",
+        "toStepId": "approve_case",
+        "trigger": "auto",
+        "priority": 100,
+        "preConditions": [
+          {
+            "ruleId": "customs_case_review_decision_approve",
+            "required": true
+          }
+        ],
+        "continueOnActivityFailure": false,
+        "activities": [
+          {
+            "activityId": "call_approve_api",
+            "activityName": "Approve Customs Case",
+            "activityType": "CALL_API",
+            "async": false,
+            "config": {
+              "method": "POST",
+              "url": "/api/customs_documents/cases/{{context.id}}/approve",
+              "body": {
+                "tenantId": "{{context.tenantId}}",
+                "organizationId": "{{context.organizationId}}",
+                "caseId": "{{context.id}}",
+                "notes": "{{context.notes}}"
+              }
+            },
+            "retryPolicy": {
+              "maxAttempts": 3,
+              "initialIntervalMs": 1000,
+              "backoffCoefficient": 2,
+              "maxIntervalMs": 10000
+            }
+          }
+        ]
+      },
+      {
+        "transitionId": "officer_review_to_reject",
+        "transitionName": "Reject for Reprocessing",
+        "fromStepId": "officer_review",
+        "toStepId": "reject_case",
+        "trigger": "auto",
+        "priority": 90,
+        "preConditions": [
+          {
+            "ruleId": "customs_case_review_decision_reject",
+            "required": true
+          }
+        ],
+        "continueOnActivityFailure": true,
+        "activities": [
+          {
+            "activityId": "emit_review_rejected",
+            "activityName": "Emit Case Rejected Event",
+            "activityType": "EMIT_EVENT",
+            "async": true,
+            "config": {
+              "eventName": "customs_documents.case.review_rejected",
+              "payload": {
+                "id": "{{context.id}}",
+                "reference": "{{context.reference}}",
+                "rejectedBy": "{{context.completedBy}}",
+                "notes": "{{context.notes}}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "transitionId": "approve_to_end",
+        "transitionName": "Complete After Approval",
+        "fromStepId": "approve_case",
+        "toStepId": "end",
+        "trigger": "auto",
+        "priority": 100,
+        "continueOnActivityFailure": true
+      },
+      {
+        "transitionId": "reject_to_end",
+        "transitionName": "Complete After Rejection",
+        "fromStepId": "reject_case",
+        "toStepId": "end",
+        "trigger": "auto",
+        "priority": 100,
+        "continueOnActivityFailure": true
+      }
+    ]
+  }
+}
